@@ -1,0 +1,32 @@
+{
+  "name": "foquito",
+  "description": "Tareas, materias, notas y recordatorios del Moodle de la ULEAM sin entrar a su página.",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "build:edge": "wxt build -b edge",
+    "zip": "wxt zip",
+    "zip:edge": "wxt zip -b edge",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "wxt build --mode e2e && node tests/e2e.mjs",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}

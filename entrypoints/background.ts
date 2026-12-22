@@ -1,0 +1,197 @@
+import { browser } from 'wxt/browser';
+import { defineBackground } from 'wxt/utils/define-background';
+import { bulbIcon, toolbar } from '../lib/bulb';
+import { dueDate, moduleName, remaining } from '../lib/format';
+import { KeyRejectedError, requestAccess, SessionExpiredError } from '../lib/moodle';
+import { dueReminders, markPast, nextCheckAt, pruneFired } from '../lib/reminders';
+import { activityRoute } from '../lib/routes';
+import { read, write } from '../lib/store';
+import { fetchTasks } from '../lib/tasks';
+import { type Access, DEFAULT_REMINDERS, type Message, type Settings, type Snapshot, type Task } from '../lib/types';
+import { destroyKey } from '../lib/vault';
+
+const SYNC = 'sync';
+const REMINDER = 'reminder';
+const LOGIN = 'login';
+const SYNC_MINUTES = 30;
+
+// De uno en uno: dos lecturas a la vez podrían dar el mismo aviso dos veces o revivir datos borrados.
+let queue: Promise<unknown> = Promise.resolve();
+function enqueue<T>(job: () => Promise<T>): Promise<T> {
+  const result = queue.then(job);
+  queue = result.catch(() => {});
+  return result;
+}
+
+const notify = (id: string, text: { title: string; message: string; contextMessage?: string }) =>
+  browser.notifications.create(id, { type: 'basic', iconUrl: browser.runtime.getURL('/icon/96.png'), ...text });
+
+/** Lee los pendientes con la clave guardada. Si falta o Moodle ya no la acepta, pide otra con la sesión del navegador. */
+async function load({ baseUrl }: Settings, access: Access | null | undefined, now: number): Promise<Task[]> {
+  if (access) {
+    try {
+      return await fetchTasks(baseUrl, access, now);
+    } catch (error) {
+      if (!(error instanceof KeyRejectedError)) throw error;
+    }
+  }
+  const renewed = await requestAccess(baseUrl);
+  await write({ access: renewed });
+  return fetchTasks(baseUrl, renewed, now);
+}
+
+/** `starting` indica que el navegador se acaba de abrir. */
+async function sync(starting = false): Promise<void> {
+  const { settings, access, snapshot, fired = {} } = await read();
+  if (!settings) return;
+  // El navegador olvida el foquito al cerrarse: primero lo último que se supo, porque Moodle puede tardar.
+  if (snapshot) await showBulb(snapshot);
+  const now = Date.now();
+  let next: Snapshot;
+  try {
+    next = { tasks: await load(settings, access, now), updatedAt: now, status: 'ok' };
+  } catch (error) {
+    next = {
+      tasks: snapshot?.tasks ?? [],
+      updatedAt: snapshot?.updatedAt ?? null,
+      status: error instanceof SessionExpiredError ? 'expired' : 'error',
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+  const first = next.status === 'ok' && !snapshot?.updatedAt;
+  await write({ snapshot: next, ...(first ? { fired: markPast(next.tasks, settings.reminders, fired, now) } : {}) });
+  // La clave dura semanas: cuando caduca hay que decirlo, o las tareas nuevas dejarían de avisar sin que nadie lo note.
+  // Se repite solo al abrir el navegador, por si la primera vez pasó desapercibido.
+  if (access && next.status === 'expired' && (starting || snapshot?.status !== 'expired')) {
+    await notify(LOGIN, {
+      title: 'Vuelve a entrar a Moodle',
+      message: 'Hace falta una vez cada varias semanas para seguir recibiendo tus recordatorios. Pulsa aquí para entrar.',
+    });
+  }
+  if (next.status === 'ok') await browser.notifications.clear(LOGIN);
+  await remind();
+}
+
+/** Da los avisos que tocan, programa la siguiente lectura y actualiza el foquito. */
+async function remind(): Promise<void> {
+  const { settings, snapshot, fired = {} } = await read();
+  if (!settings || !snapshot) return;
+  const now = Date.now();
+  const done = pruneFired(fired, now);
+  for (const { task, keys } of dueReminders(snapshot.tasks, settings.reminders, fired, now)) {
+    const left = remaining(task.dueAt, now);
+    await notify(task.key, {
+      title: `${left[0]!.toUpperCase()}${left.slice(1)}: ${task.title}`,
+      message: [task.course || moduleName(task.module), `Vence ${dueDate(task.dueAt)}`].join('\n'),
+      ...(snapshot.status === 'ok' ? {} : { contextMessage: 'No se pudo comprobar si ya la entregaste.' }),
+    });
+    for (const key of keys) done[key] = true;
+  }
+  await write({ fired: done });
+
+  const at = nextCheckAt(snapshot.tasks, settings.reminders, now);
+  if (at) await browser.alarms.create(REMINDER, { when: at });
+  else await browser.alarms.clear(REMINDER);
+  await showBulb(snapshot);
+}
+
+async function showBulb(snapshot: Pick<Snapshot, 'tasks' | 'status'>): Promise<void> {
+  const { bulb, title, badge, color } = toolbar(snapshot, Date.now());
+  // Si el dibujo fallara, la lectura y los avisos deben seguir.
+  await browser.action.setIcon({ path: { 16: bulbIcon(bulb, 16), 32: bulbIcon(bulb, 32), 48: bulbIcon(bulb, 48) } }).catch(() => {});
+  await browser.action.setTitle({ title });
+  await browser.action.setBadgeText({ text: badge });
+  await browser.action.setBadgeTextColor({ color: '#ffffff' });
+  await browser.action.setBadgeBackgroundColor({ color });
+}
+
+async function ensureSyncAlarm(): Promise<void> {
+  if (!(await browser.alarms.get(SYNC))) await browser.alarms.create(SYNC, { periodInMinutes: SYNC_MINUTES });
+}
+
+/** Abre Moodle para iniciar sesión y lo consulta poco después: hay que pedir la clave antes de que se cierre esa sesión. */
+async function openLogin(): Promise<void> {
+  const { settings } = await read();
+  if (!settings) return;
+  await browser.tabs.create({ url: `${settings.baseUrl}/my/` });
+  for (const minutes of [1, 2, 4, 8]) await browser.alarms.create(`${LOGIN}-${minutes}`, { delayInMinutes: minutes });
+}
+
+/** El estudiante aceptó que la extensión use sus datos: a partir de aquí lee Moodle. */
+async function configure(baseUrl: string): Promise<void> {
+  const { settings } = await read();
+  await write({ settings: { baseUrl, reminders: settings?.reminders ?? DEFAULT_REMINDERS } });
+  await ensureSyncAlarm();
+  await sync();
+}
+
+async function erase(): Promise<void> {
+  const { snapshot } = await read();
+  await browser.storage.local.clear();
+  await destroyKey();
+  await browser.storage.session.clear();
+  await browser.alarms.clearAll();
+  for (const key of [LOGIN, ...(snapshot?.tasks ?? []).map((task) => task.key)]) await browser.notifications.clear(key);
+  await showBulb({ tasks: [], status: 'ok' });
+  // Sin conectar no se sabe si hay algo por entregar.
+  await browser.action.setTitle({ title: 'Foquito' });
+}
+
+async function handle(message: Exclude<Message, { type: 'login' }>): Promise<void> {
+  switch (message.type) {
+    case 'sync':
+      return sync();
+    case 'configure':
+      return configure(message.baseUrl);
+    case 'reminders': {
+      const { settings, snapshot, fired = {} } = await read();
+      if (!settings) return;
+      await write({
+        settings: { ...settings, reminders: message.reminders },
+        fired: markPast(snapshot?.tasks ?? [], message.reminders, fired, Date.now()),
+      });
+      return remind();
+    }
+    case 'erase':
+      return erase();
+  }
+}
+
+export default defineBackground(() => {
+  browser.runtime.onInstalled.addListener(({ reason }) => {
+    void enqueue(async () => {
+      if ((await read()).settings) {
+        await ensureSyncAlarm();
+        await sync();
+      } else if (reason === 'install') await browser.runtime.openOptionsPage();
+    });
+  });
+  browser.runtime.onStartup.addListener(() => {
+    void enqueue(async () => {
+      if (!(await read()).settings) return;
+      await ensureSyncAlarm();
+      await sync(true);
+    });
+  });
+  // También antes de un recordatorio se vuelve a leer Moodle: quizá ya se entregó o cambió la fecha.
+  browser.alarms.onAlarm.addListener(() => void enqueue(() => sync()));
+  browser.notifications.onClicked.addListener((key) => {
+    void (async () => {
+      const { access, snapshot } = await read();
+      const task = snapshot?.tasks.find((item) => item.key === key);
+      const route = access && task && activityRoute(task.url, task.courseId);
+      const url = route ? browser.runtime.getURL('/popup.html') + route : task?.url;
+      if (url) await browser.tabs.create({ url });
+      else if (key === LOGIN) await openLogin();
+      await browser.notifications.clear(key);
+    })();
+  });
+  browser.runtime.onMessage.addListener((message: Message, _sender, respond) => {
+    // Abrir Moodle no espera a que termine una lectura en curso.
+    (message.type === 'login' ? openLogin() : enqueue(() => handle(message))).then(
+      () => respond({ ok: true }),
+      (error) => respond({ ok: false, error: error instanceof Error ? error.message : String(error) }),
+    );
+    return true;
+  });
+});

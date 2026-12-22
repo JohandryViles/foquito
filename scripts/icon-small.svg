@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Cada trazo de 1 cae justo en un píxel de la barra: así se ve nítido. -->
+  <rect width="16" height="16" rx="3.5" fill="#17354d"/>
+  <path d="M8 1.5a4.5 4.5 0 0 0-2.7 8.1c.7.5 1.2 1.15 1.2 1.9h3c0-.75.5-1.4 1.2-1.9A4.5 4.5 0 0 0 8 1.5z" fill="var(--glass, #ffd24a)" stroke="var(--edge, var(--glass, #ffd24a))"/>
+  <path d="M5.5 8.5v-4L8 7l2.5-2.5v4" fill="none" stroke="var(--wire, #17354d)"/>
+  <path d="M6.5 13.5h3" fill="none" stroke="#c7d3dc"/>
+</svg>

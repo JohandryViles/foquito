@@ -1,0 +1,47 @@
+/* Fondo y texto neutros para que el color diga algo: el azul es lo que se puede pulsar y el rojo, lo que apremia. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --surface: #f3f5f7; --line: #e6eaed;
+  --text: #12181d; --muted: #5f6b74; --faint: #828e98;
+  --accent: #1f5f8b; --on-accent: #ffffff; --ok: #1d7a4c;
+  --danger: #b3261e; --danger-bg: #fcebe9; --warn-bg: #fdf3dc; --warn-text: #5d4300;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14181b; --surface: #1f252a; --line: #2a3136;
+    --text: #edf1f3; --muted: #9aa6ae; --faint: #6c7881;
+    --accent: #8cc4ea; --on-accent: #10222f; --ok: #7fd1a3;
+    --danger: #ff9c92; --danger-bg: #3a201d; --warn-bg: #332a14; --warn-text: #f6dfa6;
+  }
+}
+* { box-sizing: border-box; }
+/* Chrome aplica 75 % al body de las extensiones. */
+body { margin: 0; font: inherit; background: var(--bg); color: var(--text); }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1 { font-weight: 650; letter-spacing: -.01em; }
+a { color: var(--accent); text-underline-offset: 2px; }
+svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* El borde transparente solo se ve en el modo de contraste alto del sistema. */
+button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-weight: 600; color: var(--text); background: var(--surface); border: 1px solid transparent; border-radius: 8px; padding: 6px 14px; cursor: pointer; transition: background .12s, color .12s; }
+button:hover:not(:disabled), .button:hover { background: color-mix(in srgb, var(--surface), var(--text) 8%); }
+button:disabled { opacity: .5; cursor: default; }
+.button { text-decoration: none; }
+.primary { background: var(--accent); color: var(--on-accent); }
+.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent), var(--text) 16%); }
+button.danger { color: var(--danger); }
+.quiet { background: none; color: var(--accent); }
+.icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 8px; background: none; color: var(--muted); }
+.quiet:hover:not(:disabled), .icon:hover:not(:disabled) { background: var(--surface); }
+.icon:hover:not(:disabled) { color: var(--text); }
+/* Un botón que se lee como enlace: descarga en lugar de llevar a otra página. */
+button.link { display: inline; padding: 0; border: 0; border-radius: 2px; background: none; color: var(--accent); font-weight: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+button.link:hover:not(:disabled) { background: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.notice { background: var(--warn-bg); color: var(--warn-text); padding: 12px 14px; border-radius: 10px; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
