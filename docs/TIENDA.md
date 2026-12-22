@@ -80,7 +80,7 @@ Actualiza la lista cada 30 minutos y programa los recordatorios a la hora que el
 Muestra los recordatorios de lo que está por vencer y avisa cuando hay que volver a entrar a Moodle.
 ```
 
-**Acceso a https://aulavirtualmoodle.uleam.edu.ec/\***
+**Acceso a `https://aulavirtualmoodle.uleam.edu.ec/*`**
 
 ```text
 Es el Moodle de la universidad y el único sitio al que accede. De ahí lee las actividades, materias, entregas y calificaciones del estudiante. No basta con activeTab: la lista y los recordatorios se actualizan aunque no haya una pestaña de Moodle abierta. No inserta código en la página ni modifica nada.

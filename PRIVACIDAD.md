@@ -52,7 +52,7 @@ Si además quieres anular la clave en Moodle, pídelo a quien administra el aula
 - **Acceso a `aulavirtualmoodle.uleam.edu.ec`:** leer tus tareas, materias y calificaciones. No tiene acceso a ningún otro sitio.
 - **Almacenamiento:** guardar los pendientes, la clave de acceso y los ajustes.
 - **Alarmas:** actualizar la lista y programar los recordatorios.
-- **Notificaciones:** mostrar los recordatorios.
+- **Notificaciones:** mostrar los recordatorios y avisarte cuando hay que volver a entrar a Moodle.
 
 ## Uso limitado
 
