@@ -2,6 +2,7 @@
 // En la barra se ve a 16 px, así que los tamaños pequeños usan un dibujo más simple y de trazo grueso.
 // El de 128 es para la tienda, que pide un dibujo de 96 con 16 px transparentes a cada lado. En las pantallas va el de 96.
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 const read = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const large = read('icon.svg');
@@ -13,7 +14,7 @@ for (const [state, colors] of Object.entries(STATES)) {
   for (const size of state ? [16, 32, 48, 96] : [16, 32, 48, 96, 128]) {
     const page = await browser.newPage({ viewport: { width: size, height: size } });
     await page.setContent(`<style>body{margin:0;${colors}}svg{display:block;width:${size}px}</style>${size < 48 ? small : size < 128 ? large : store}`);
-    await page.screenshot({ path: new URL(`../public/icon/${state}${size}.png`, import.meta.url).pathname, omitBackground: true });
+    await page.screenshot({ path: fileURLToPath(new URL(`../public/icon/${state}${size}.png`, import.meta.url)), omitBackground: true });
     await page.close();
   }
 }

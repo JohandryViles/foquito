@@ -1,6 +1,6 @@
 # Foquito
 
-Tus tareas de Moodle, a tiempo. Extensión para Chrome, Edge y Brave que muestra lo que tienes por entregar en el Moodle de la ULEAM y te avisa antes de que venza, sin entrar a su página.
+Tus tareas de Moodle, a tiempo. Extensión para Chrome, Edge y Brave que muestra lo que tienes por entregar en el Moodle de la ULEAM y te avisa antes de que venza, sin entrar a su página. También sirve con otro Moodle: basta con escribir su dirección.
 
 ![Lista de pendientes de Foquito, con lo primero que vence arriba](docs/tienda/1-pendientes.png)
 
@@ -19,23 +19,17 @@ La extensión solo lee: para entregar una tarea o resolver un cuestionario te ll
 
 ## Instalarla
 
-Pronto en Chrome Web Store. Mientras tanto se instala desde el código, con [Node.js](https://nodejs.org) 22 o posterior:
+Solo para computador. Pronto en Chrome Web Store; mientras tanto se instala a mano:
 
-```bash
-git clone https://github.com/JohandryViles/foquito.git
-cd foquito
-npm install
-npm run build
-```
-
-1. Abre `chrome://extensions` (`edge://extensions` o `brave://extensions`) y activa el modo de desarrollador.
-2. Pulsa «Cargar descomprimida» y elige la carpeta `.output/chrome-mv3`.
-3. Se abren los ajustes: lee qué datos usa y pulsa «Aceptar y conectar». Si no tienes la sesión abierta, te pedirá entrar a Moodle.
-4. Para ver el foco, fija Foquito en la barra desde el menú de extensiones.
+1. Descarga [foquito-0.1.0-chrome.zip](https://github.com/JohandryViles/foquito/releases/download/v0.1.0/foquito-0.1.0-chrome.zip) y descomprímelo en una carpeta que no vayas a mover ni borrar.
+2. Abre `chrome://extensions` (`edge://extensions` o `brave://extensions`) y activa el modo de desarrollador.
+3. Pulsa «Cargar extensión sin empaquetar» (o «Cargar descomprimida», según tu navegador) y elige esa carpeta.
+4. Se abren los ajustes: lee qué datos usa y pulsa «Aceptar y conectar». Si no tienes la sesión abierta, te pedirá entrar a Moodle.
+5. Para ver el foco, fija Foquito en la barra desde el menú de extensiones.
 
 ## Privacidad
 
-- No lee nada hasta que aceptas, y solo tiene acceso a `aulavirtualmoodle.uleam.edu.ec`.
+- No lee nada hasta que aceptas. Al instalarla solo tiene acceso a `aulavirtualmoodle.uleam.edu.ec`; si escribes la dirección de otro Moodle, el navegador te pide permiso para ese único sitio.
 - Nunca pide ni guarda tu contraseña. Inicias sesión en la página de Moodle, como siempre, y la extensión recibe la clave de acceso que Moodle da a su app oficial. Con ella sigue conectada aunque cierres la sesión, hasta que la clave caduque.
 - Lo que guarda queda cifrado en tu navegador. No hay servidor propio, analítica ni publicidad.
 
@@ -43,15 +37,15 @@ Los permisos que pide, para qué sirve cada uno y cómo borrar los datos están 
 
 ## Desarrollo
 
-Está hecha con [WXT](https://wxt.dev), React y TypeScript.
+Está hecha con [WXT](https://wxt.dev), React y TypeScript. Con [Node.js](https://nodejs.org) 22 o posterior, `npm install && npm run build` la deja lista para cargar en `.output/chrome-mv3`.
 
 | Carpeta | Contenido |
 |---|---|
 | `entrypoints/` | La ventana, los ajustes y lo que corre en segundo plano |
 | `lib/` | Lectura de Moodle, recordatorios, cifrado y formato |
 | `tests/` | Pruebas, con un Moodle simulado |
-| `scripts/` | Generan los íconos y las imágenes de la tienda |
-| `docs/` | [Textos](docs/TIENDA.md) e imágenes para la tienda |
+| `scripts/` | Generan los íconos, las imágenes y el video de la tienda |
+| `docs/` | [Guía para publicarla](docs/TIENDA.md), imágenes y [recorrido en video](docs/tienda/recorrido.mp4) |
 
 | Comando | Qué hace |
 |---|---|

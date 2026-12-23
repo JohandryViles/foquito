@@ -1,0 +1,15 @@
+name: Algo no funciona
+description: Cuenta qué pasó con Foquito
+body:
+  - type: markdown
+    attributes:
+      value: "**Esto es público.** No pongas nombres, cédula, correo ni notas, tampoco en las capturas."
+  - type: textarea
+    attributes:
+      label: ¿Qué hiciste y qué pasó?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Navegador y versión de Foquito
+      placeholder: Chrome 161, Foquito 0.1.0
