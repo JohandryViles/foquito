@@ -50,11 +50,11 @@ export interface Snapshot {
 export type Message =
   | { type: 'sync' }
   | { type: 'configure'; baseUrl: string }
-  | { type: 'reminders'; reminders: Reminders }
+  | { type: 'reminders'; reminders: Partial<Reminders> }
   | { type: 'login' }
   | { type: 'erase' };
 
-/** El único sitio al que la extensión tiene acceso (ver wxt.config.ts). */
-export const MOODLE_URL = 'https://aulavirtualmoodle.uleam.edu.ec';
+/** El que viene puesto, y el único al que se tiene acceso al instalar (ver wxt.config.ts). */
+export const DEFAULT_BASE_URL = 'https://aulavirtualmoodle.uleam.edu.ec';
 export const DEFAULT_REMINDERS: Reminders = { 24: true, 6: true, 1: true };
 export const DEFAULT_CUSTOM: CustomReminder = { on: false, amount: 3, unit: 'days' };

@@ -30,7 +30,8 @@ export async function write(values: Stored): Promise<void> {
 
 /** Todos los cambios pasan por el service worker, que los hace de uno en uno. */
 export async function send(message: Message): Promise<void> {
-  const reply = await browser.runtime.sendMessage(message);
+  // El navegador puede apagar el service worker antes de que conteste.
+  const reply = await browser.runtime.sendMessage(message).catch(() => null);
   if (!reply?.ok) throw new Error(reply?.error ?? 'La extensión no respondió.');
 }
 

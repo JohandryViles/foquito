@@ -2,17 +2,24 @@
 // BROWSER_PATH=/usr/bin/brave usa otro navegador; SHOTS=carpeta guarda capturas.
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { startFakeMoodle } from './fake-moodle.mjs';
 
-const extension = new URL('../.output/chrome-mv3-e2e', import.meta.url).pathname;
+const extension = fileURLToPath(new URL('../.output/chrome-mv3-e2e', import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'foquito-e2e-'));
 const moodle = await startFakeMoodle();
+let other;
+/** Un sitio cualquiera, que no es un Moodle. */
+const stranger = createServer((_request, response) => response.end('<h1>Hola</h1>')).listen(0, '127.0.0.1');
 const context = await chromium.launchPersistentContext(profile, {
   ...(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : { channel: 'chromium' }),
   headless: true, acceptDownloads: true, locale: 'es-EC',
+  // En Linux, para que los avisos de la prueba no salgan en el escritorio.
+  env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dev/null' },
   args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
 });
 context.setDefaultTimeout(8000);
@@ -60,14 +67,20 @@ try {
   const installed = () => context.pages().find((page) => page.url() === `${origin}/options.html`);
   await until('los ajustes, que se abren solos al instalar', installed);
   const options = installed();
-  await options.goto(`${origin}/options.html?moodle=${moodle.base}`);
+  assert.deepEqual((await worker.evaluate(() => chrome.permissions.getAll())).origins.sort(), ['http://127.0.0.1/*', 'https://aulavirtualmoodle.uleam.edu.ec/*']);
   // Las normas de Chrome: antes de leer nada, decir qué datos se usan y que el estudiante lo acepte.
   const accept = options.getByRole('button', { name: 'Aceptar y conectar' });
   await accept.waitFor();
-  for (const said of ['Tus tareas, materias, entregas, comentarios y calificaciones', 'Tu número de usuario y la clave', 'Se guardan cifrados en este navegador']) await options.getByText(said).waitFor();
+  for (const said of ['Tus tareas, materias, entregas, foros, comentarios y calificaciones', 'Tu número de usuario y la clave', 'se guardan cifrados en este navegador']) await options.getByText(said).waitFor();
   assert.equal(await options.getByRole('link', { name: 'Política de privacidad' }).first().getAttribute('href'), 'https://github.com/JohandryViles/foquito/blob/main/PRIVACIDAD.md');
   await shot(options, 'consentimiento');
   assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get()), {});
+  const address = options.getByLabel('Dirección de tu Moodle');
+  assert.equal(await address.inputValue(), 'https://aulavirtualmoodle.uleam.edu.ec');
+  await address.fill('esto no es una dirección');
+  await accept.click();
+  await options.getByText('Escribe una dirección válida').waitFor();
+  await address.fill(moodle.base);
   assert.equal(moodle.state.requests, 0);
   step('antes de leer nada explica qué datos usa y espera a que se acepte');
 
@@ -369,11 +382,49 @@ try {
   await comeBack(popup);
   await popup.getByText('Moodle pide que vuelvas a entrar').waitFor({ state: 'detached' });
   assert.equal((await stored()).access.token, moodle.state.key);
+  // El navegador permite quitarle a una extensión el acceso a un sitio.
+  const manager = await context.newPage();
+  await manager.goto('chrome://extensions');
+  const siteAccess = (hostAccess) => manager.evaluate((change) => chrome.developerPrivate.updateExtensionConfiguration(change), { extensionId: new URL(origin).host, hostAccess });
+  await siteAccess('ON_CLICK');
   moodle.state.key = 'e'.repeat(32); // caduca con la sesión abierta
+  await refresh();
+  await popup.getByText('El navegador no deja que Foquito lea tu Moodle').waitFor();
+  await siteAccess('ON_ALL_SITES');
+  await manager.close();
   await refresh();
   assert.equal((await stored()).snapshot.status, 'ok');
   assert.equal((await stored()).access.token, moodle.state.key);
-  step('al volver de iniciar sesión se renueva, y con la sesión abierta lo hace sin preguntar');
+  step('al volver de iniciar sesión se renueva, y con la sesión abierta lo hace sin preguntar, salvo que el navegador no lo deje');
+
+  other = await startFakeMoodle();
+  const change = options.getByRole('button', { name: 'Usar otro Moodle' });
+  await change.click();
+  await options.getByRole('button', { name: 'Cancelar' }).click();
+  await change.click();
+  assert.equal(await address.inputValue(), moodle.base);
+  await shot(options, 'otro-moodle');
+  await address.fill(`http://127.0.0.1:${stranger.address().port}`);
+  await accept.click();
+  await options.getByText('No se encontró un Moodle en esa dirección').waitFor();
+  await shot(options, 'no-es-moodle');
+  await options.getByRole('button', { name: 'Cancelar' }).click();
+  await options.getByText('Conectado.').waitFor();
+  assert.equal((await stored()).access.token, moodle.state.key);
+  step('si en la dirección no hay un Moodle lo dice y conserva la conexión que había');
+
+  await change.click();
+  await address.fill(`${other.base}/my/`);
+  await accept.click();
+  await options.getByText('No hay una sesión de Moodle abierta').waitFor();
+  const { settings: moved, access: none, snapshot: empty } = await stored();
+  assert.deepEqual([moved.baseUrl, none, empty.tasks], [other.base, undefined, []]);
+  assert.deepEqual([...other.state.received], []);
+  await change.click();
+  await address.fill(moodle.base);
+  await accept.click();
+  await options.getByText('Conectado.').waitFor();
+  step('al cambiar de Moodle no se lleva la clave ni los datos del anterior');
 
   moodle.state.key = null; // un Moodle que no da claves
   await refresh();
@@ -392,15 +443,21 @@ try {
   await shot(popup, 'sesion-cerrada');
   step('en un Moodle sin claves sigue leyendo los pendientes con la sesión');
 
+  moodle.state.stuck = true;
+  const asked = moodle.state.requests;
+  await options.evaluate(() => void chrome.runtime.sendMessage({ type: 'sync' }));
+  await until('una lectura que no termina', () => moodle.state.requests > asked);
   options.once('dialog', (dialog) => dialog.accept());
   await options.getByRole('button', { name: 'Borrar todos los datos' }).click();
   await accept.waitFor();
+  assert.equal(await address.inputValue(), 'https://aulavirtualmoodle.uleam.edu.ec');
   assert.deepEqual(await stored(), { hasKey: false });
   assert.deepEqual(await worker.evaluate(() => chrome.storage.session.get()), {});
   assert.deepEqual(await worker.evaluate(() => chrome.alarms.getAll()), []);
+  assert.deepEqual(await notices(), []);
   assert.equal(await badge(), '');
   assert.deepEqual(await bulb(), ['/icon/off-16.png', 'Foquito']);
-  step('borra todos los datos');
+  step('borra todos los datos sin esperar a que Moodle conteste');
 
   assert.deepEqual(errors, []);
   assert.deepEqual(moodle.state.mistakes, []);
@@ -409,5 +466,7 @@ try {
 } finally {
   await context.close();
   moodle.close();
+  other?.close();
+  stranger.close();
   await rm(profile, { recursive: true, force: true });
 }

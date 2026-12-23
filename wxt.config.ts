@@ -1,5 +1,5 @@
 import { defineConfig } from 'wxt';
-import { MOODLE_URL } from './lib/types';
+import { DEFAULT_BASE_URL } from './lib/types';
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
@@ -14,14 +14,17 @@ export default defineConfig({
   manifest: ({ mode }) => ({
     name: 'Foquito',
     description:
-      'Tareas, materias y notas del Moodle de la ULEAM, con recordatorios y sin iniciar sesión a cada rato. Extensión no oficial.',
+      'Tareas, materias y notas de Moodle, con recordatorios y sin iniciar sesión a cada rato. Pensada para la ULEAM. No es oficial.',
     minimum_chrome_version: '120',
     permissions: ['storage', 'alarms', 'notifications'],
     // Lo que escriben los docentes no puede cargar nada de otros sitios dentro de la extensión.
     content_security_policy: {
       extension_pages: "script-src 'self'; object-src 'self'; img-src 'self' blob: data:; media-src 'none'; frame-src blob:",
     },
-    // El permiso más estrecho posible: un solo sitio. En las pruebas, también el Moodle falso.
-    host_permissions: [`${MOODLE_URL}/*`, ...(mode === 'e2e' ? ['http://127.0.0.1/*'] : [])],
+    // Al instalar, solo el Moodle de la ULEAM (y en las pruebas, el falso).
+    host_permissions: [`${DEFAULT_BASE_URL}/*`, ...(mode === 'e2e' ? ['http://127.0.0.1/*'] : [])],
+    // Cada institución tiene su Moodle en su propio dominio, que se conoce cuando el estudiante lo escribe: entonces se pide
+    // permiso para ese único sitio (ver options/App.tsx).
+    optional_host_permissions: ['https://*/*'],
   }),
 });

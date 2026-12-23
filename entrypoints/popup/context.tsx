@@ -61,10 +61,10 @@ export function useRemote<T>(name: string, load: (moodle: Connection) => Promise
       try {
         const entry = { value: await load(moodle!), at: Date.now() };
         seen.set(key, entry);
-        if (live) {
-          setData(entry.value);
-          setError('');
-        }
+        // Quizá mientras tanto se borraron los datos o se eligió otro Moodle.
+        if (!live) return;
+        setData(entry.value);
+        setError('');
         // Si no cabe, solo se pierde la copia.
         await browser.storage.session.set({ [key]: entry }).catch(() => {});
       } catch (failure) {

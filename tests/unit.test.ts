@@ -5,13 +5,13 @@ import { fetchActivity, fetchChapter, fetchCourses, fetchGrades, fetchReplies, f
 import { describeFile, nameFromUrl, viewer } from '../lib/files';
 import { ago, dateTime, dayMonth, dayName, dueClock, dueDate, dueDay, duration, remaining } from '../lib/format';
 import { eventLink, subscriptionLink } from '../lib/google';
-import { type Call, fetchFile, findKey, findSesskey, KeyRejectedError, MoodleError, requestAccess, SessionExpiredError, withKey } from '../lib/moodle';
+import { type Call, checkSite, fetchFile, findKey, findSesskey, KeyRejectedError, MoodleError, requestAccess, SessionExpiredError, withKey } from '../lib/moodle';
 import { dueReminders, markPast, nextCheckAt, pruneFired } from '../lib/reminders';
 import { activityRoute, fileRoute, parseRoute } from '../lib/routes';
-import { fetchTasks, submissionState, submittedFromPage, taskFromEvent } from '../lib/tasks';
+import { fetchTasks, isSubmitted, taskFromEvent } from '../lib/tasks';
 import { courseName, paragraphs, plain } from '../lib/text';
 import type { Snapshot, Task } from '../lib/types';
-import { fileUrl, moodleUrl } from '../lib/urls';
+import { fileUrl, moodleUrl, normalizeBaseUrl, originPattern } from '../lib/urls';
 import { decrypt, encrypt, newKey } from '../lib/vault';
 // @ts-expect-error: módulo de JavaScript sin tipos
 import { createCampus } from './fake-campus.mjs';
@@ -25,6 +25,13 @@ const task = (over: Partial<Task> = {}): Task => ({
 });
 
 describe('direcciones', () => {
+  it('normaliza y rechaza lo que no es https', () => {
+    expect(normalizeBaseUrl('aulavirtualmoodle.uleam.edu.ec/')).toBe('https://aulavirtualmoodle.uleam.edu.ec');
+    expect(normalizeBaseUrl('https://x.test/moodle/login/index.php')).toBe('https://x.test/moodle');
+    expect(normalizeBaseUrl('https://x.test/moodle/my/')).toBe('https://x.test/moodle');
+    for (const bad of ['http://x.test', 'javascript:alert(1)', 'https://a:b@x.test', '', 'https://', 'mi moodle', 'moodle']) expect(normalizeBaseUrl(bad)).toBeNull();
+    expect(originPattern('https://x.test:8443/moodle')).toBe('https://x.test/*');
+  });
   it('solo acepta enlaces del Moodle elegido', () => {
     expect(moodleUrl('/moodle/mod/quiz/view.php?id=1', 'https://x.test/moodle')?.pathname).toBe('/moodle/mod/quiz/view.php');
     expect(moodleUrl('https://otro.test/mod/', 'https://x.test')).toBeNull();
@@ -171,16 +178,12 @@ describe('orden de la lista', () => {
 });
 
 describe('estado de entrega', () => {
-  it('distingue borrador y entregada', () => {
-    expect(submissionState('Borrador (no enviado)')).toBe(false);
-    expect(submissionState('No entregado')).toBe(false);
-    expect(submissionState('Enviado para calificar')).toBe(true);
-    expect(submissionState('Otra cosa')).toBeNull();
-  });
-  it('lee la fila correcta de la tabla', () => {
-    const html = '<div class="submissionstatustable"><table><tr><th>Número del intento</th><td>1</td></tr><tr class="x"><th scope="row">Estado de la entrega</th><td class="s"><div>Enviado para calificar</div></td></tr></table></div>';
-    expect(submittedFromPage(html)).toBe(true);
-    expect(submittedFromPage('<p>nada</p>')).toBeNull();
+  it('lo reconoce en la tabla de la página de la tarea', () => {
+    const html = (status: string) => `<div class="submissionstatustable"><table><tr><th>Número del intento</th><td>1</td></tr>
+      <tr class="x"><th scope="row">Estado de la entrega</th><td class="s"><div>${status}</div></td></tr></table></div>`;
+    expect(isSubmitted(html('Enviado para calificar'))).toBe(true);
+    for (const status of ['Borrador (no enviado)', 'No entregado', 'Reabierto']) expect(isSubmitted(html(status))).toBe(false);
+    expect(isSubmitted('<p>Estado de la entrega: Enviado para calificar</p>')).toBe(false);
   });
 });
 
@@ -204,7 +207,7 @@ describe('eventos', () => {
 describe('consulta con la sesión', () => {
   afterEach(() => vi.unstubAllGlobals());
   const HOME = '<script>M.cfg={"sesskey":"abc123XYZ"}</script><a href="/login/logout.php">Salir</a>';
-  const reply = (body: string, url = `${BASE}/my/`) => Object.defineProperty(new Response(body), 'url', { value: url });
+  const reply = (body: BodyInit, url = `${BASE}/my/`) => Object.defineProperty(new Response(body), 'url', { value: url });
   const event = (id: number) => ({ id, modulename: 'forum', eventtype: 'due', timesort: NOW / 1000 + id, name: `F${id}`, url: `${BASE}/mod/forum/view.php?id=${id}` });
 
   it('recorre todas las páginas de eventos', async () => {
@@ -212,6 +215,7 @@ describe('consulta con la sesión', () => {
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       if (!init.body) return reply(HOME);
       const { args } = JSON.parse(String(init.body))[0];
+      if (!args.limitnum) return reply('[{"error":true,"exception":{"errorcode":"invalidsesskey"}}]');
       bodies.push(args);
       const start = args.aftereventid ?? 0;
       const events = Array.from({ length: start ? 3 : 50 }, (_, index) => event(start + index + 1));
@@ -220,8 +224,8 @@ describe('consulta con la sesión', () => {
     expect(await fetchTasks(BASE, null, NOW)).toHaveLength(53);
     expect(bodies.map((args) => args.aftereventid)).toEqual([undefined, 50]);
   });
-  it('reconoce una sesión cerrada por redirección, por página de acceso y por código', async () => {
-    vi.stubGlobal('fetch', async () => reply('<form>', `${BASE}/login/index.php`));
+  it('reconoce una sesión cerrada por redirección, por la página que ve un visitante y por código', async () => {
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => (init.body ? reply('[{"error":true,"exception":{"errorcode":"invalidsesskey"}}]') : reply('<form>', `${BASE}/login/index.php`)));
     await expect(fetchTasks(BASE, null, NOW)).rejects.toBeInstanceOf(SessionExpiredError);
     vi.stubGlobal('fetch', async () => reply('{"sesskey":"abc123XYZ"}'));
     await expect(fetchTasks(BASE, null, NOW)).rejects.toBeInstanceOf(SessionExpiredError);
@@ -229,14 +233,23 @@ describe('consulta con la sesión', () => {
       reply(init.body ? '[{"error":true,"exception":{"errorcode":"servicerequireslogin"}}]' : HOME));
     await expect(fetchTasks(BASE, null, NOW)).rejects.toBeInstanceOf(SessionExpiredError);
   });
-  it('distingue el acceso de Microsoft de la falta de conexión', async () => {
-    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-      if (init.redirect === 'manual') return { type: 'opaqueredirect' };
-      throw new TypeError('Failed to fetch');
-    });
-    await expect(fetchTasks(BASE, null, NOW)).rejects.toBeInstanceOf(SessionExpiredError);
+  it('comprueba que en la dirección haya un Moodle', async () => {
+    const answer = (body: string, status = 200) => vi.stubGlobal('fetch', async () => new Response(body, { status }));
+    for (const code of ['servicerequireslogin', 'invalidsesskey']) {
+      answer(`[{"error":true,"exception":{"errorcode":"${code}"}}]`);
+      await checkSite(BASE);
+    }
+    for (const [body, status] of [['<h1>Hola</h1>', 200], ['<h1>No existe</h1>', 404], ['{"data":[]}', 200], ['[]', 200]] as const) {
+      answer(body, status);
+      await expect(checkSite(BASE)).rejects.toThrow('No se encontró un Moodle en esa dirección');
+    }
+  });
+  it('avisa cuando no hay conexión o Moodle se queda a medias', async () => {
     vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
     await expect(fetchTasks(BASE, null, NOW)).rejects.toThrow('No se pudo conectar');
+    const halfway = () => new ReadableStream({ start: (body) => body.error(new DOMException('signal timed out', 'TimeoutError')) });
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => (init.body ? reply('[{"error":true,"exception":{"errorcode":"invalidsesskey"}}]') : reply(halfway())));
+    await expect(fetchTasks(BASE, null, NOW)).rejects.toThrow('Moodle devolvió una respuesta que no se pudo leer');
   });
 });
 
@@ -310,14 +323,14 @@ describe('clave de acceso', () => {
     expect(findKey(`<a href="moodlemobile://token=${btoa('a:::<b>')}">`)).toBeNull();
     expect(findKey(HOME)).toBeNull();
   });
-  it('la pide solo con la sesión abierta, para no desviar a la app el siguiente inicio de sesión', async () => {
+  it('sin sesión no abre ninguna página: podría mandar la consulta a otro sitio o desviar a la app el siguiente inicio de sesión', async () => {
     const visited: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       visited.push(new URL(url).pathname);
-      return reply('<form>', `${BASE}/login/index.php`);
+      return reply('[{"error":true,"exception":{"errorcode":"servicerequireslogin"}}]', url);
     });
     await expect(requestAccess(BASE)).rejects.toBeInstanceOf(SessionExpiredError);
-    expect(visited).toEqual(['/my/']);
+    expect(visited).toEqual(['/lib/ajax/service.php']);
   });
   it('la obtiene con la sesión, o devuelve null si ese Moodle no da claves', async () => {
     const answer = (page: string, status = 200) => vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -328,6 +341,8 @@ describe('clave de acceso', () => {
     expect(await requestAccess(BASE)).toEqual({ token: KEY, userId: 56 });
     answer('El complemento no está activado', 404);
     expect(await requestAccess(BASE)).toBeNull();
+    answer('', 503); // falla el servidor, y quizá sí las dé
+    await expect(requestAccess(BASE)).rejects.toThrow('HTTP 503');
   });
   it('viaja en el cuerpo y sin cookies, con los datos como los espera PHP', async () => {
     let sent: [string, RequestInit] | undefined;

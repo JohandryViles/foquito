@@ -8,12 +8,13 @@ h1 { font-size: 22px; line-height: 1.3; }
 /* Como en la ventana: el rótulo a la izquierda y el contenido a la derecha. */
 section { display: grid; grid-template-columns: 180px 1fr; gap: 12px 24px; padding: 32px 0; border-top: 1px solid var(--line); }
 section > div { min-width: 0; }
-section > div > * + * { margin-top: 14px; }
+section > div > * + *, form > * + * { margin-top: 14px; }
 section a { white-space: nowrap; }
 h2 { font-size: 15px; font-weight: 600; }
 
 [role=status]:empty { margin: 0; }
-input[type=number], select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--faint); border-radius: 8px; padding: 7px 12px; }
+input:not([type]), input[type=number], select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--faint); border-radius: 8px; padding: 7px 12px; }
+input:not([type]) { display: block; width: 100%; margin-top: 6px; }
 .ok::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
 
 .uses { display: grid; gap: 12px; }

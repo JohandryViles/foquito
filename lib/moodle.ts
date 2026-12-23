@@ -23,49 +23,61 @@ export class KeyRejectedError extends MoodleError {
 /** Una consulta a los servicios de Moodle, con la clave de acceso o con la sesión del navegador. */
 export type Call = (method: string, args?: object) => Promise<any>;
 
+let reading = new AbortController();
+/** Corta las lecturas en curso y las que empiecen antes de `allowReading`. */
+export const stopReading = () => reading.abort();
+export const allowReading = () => {
+  reading = new AbortController();
+};
+
 async function request(url: string, init: RequestInit = {}, timeout = TIMEOUT_MS): Promise<Response> {
-  const options: RequestInit = { credentials: 'include', cache: 'no-store', ...init };
   try {
-    return await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+    const signal = AbortSignal.any([AbortSignal.timeout(timeout), reading.signal]);
+    return await fetch(url, { credentials: 'include', cache: 'no-store', ...init, signal });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') throw new MoodleError('Moodle tardó demasiado en responder.');
-    throw error;
+    const slow = error instanceof DOMException && error.name === 'TimeoutError';
+    throw new MoodleError(slow ? 'Moodle tardó demasiado en responder.' : 'No se pudo conectar con Moodle. Revisa tu conexión.');
   }
 }
 
-const OFFLINE = 'No se pudo conectar con Moodle. Revisa tu conexión.';
-
 async function post(url: string, init: RequestInit, timeout?: number): Promise<Response> {
-  let response: Response;
-  try {
-    response = await request(url, { method: 'POST', ...init }, timeout);
-  } catch (error) {
-    throw error instanceof MoodleError ? error : new MoodleError(OFFLINE);
-  }
+  const response = await request(url, { method: 'POST', ...init }, timeout);
   if (!response.ok) throw new MoodleError(`Moodle respondió con un error (HTTP ${response.status}).`);
   return response;
 }
 
-const json = (response: Response): Promise<any> =>
-  response.json().catch(() => {
+/** También falla si Moodle se queda a medias. */
+const readable = <T>(body: Promise<T>): Promise<T> =>
+  body.catch(() => {
     throw new MoodleError('Moodle devolvió una respuesta que no se pudo leer.');
   });
+const json = (response: Response): Promise<any> => readable(response.json());
+
+/** Los servicios que usan las propias páginas de Moodle. */
+async function ajax(baseUrl: string, sesskey: string, methodname: string, args: object = {}): Promise<{ data?: any; code: string }> {
+  const reply = await json(await post(`${baseUrl}/lib/ajax/service.php?sesskey=${sesskey}&info=${methodname}`, {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([{ index: 0, methodname, args }]),
+  }));
+  const result = Array.isArray(reply) ? reply[0] : reply;
+  return { data: result?.error ? undefined : result?.data, code: String(result?.exception?.errorcode ?? result?.errorcode ?? '') };
+}
+
+/** Una consulta sin sesskey: no la responde, pero el código de error dice si hay sesión. */
+const greet = async (baseUrl: string) => (await ajax(baseUrl, '', 'core_calendar_get_action_events_by_timesort')).code;
+
+/** Comprueba que haya un Moodle: nadie más contesta con uno de sus códigos. */
+export async function checkSite(baseUrl: string): Promise<void> {
+  if (!(await greet(baseUrl).catch(() => ''))) throw new MoodleError('No se encontró un Moodle en esa dirección. Ábrelo en otra pestaña y copia su dirección de la barra.');
+}
 
 /* ---------- Con la sesión del navegador ---------- */
 
+const NO_SESSION = new Set(['servicerequireslogin', 'requireloginerror', 'sessiontimedout', 'sessionerroruser']);
+
 /** Abre una dirección de Moodle con la sesión del navegador. */
 async function visit(url: string): Promise<Response> {
-  let response: Response;
-  try {
-    response = await request(url);
-  } catch (error) {
-    if (error instanceof MoodleError) throw error;
-    // El acceso institucional puede redirigir a Microsoft, donde no hay permiso: fetch falla igual que sin
-    // Internet. Sin seguir la redirección se distinguen los dos casos.
-    const probe = await request(url, { redirect: 'manual' }).catch(() => null);
-    if (probe?.type === 'opaqueredirect') throw new SessionExpiredError();
-    throw new MoodleError(OFFLINE);
-  }
+  const response = await request(url);
   if (/\/login\//.test(new URL(response.url).pathname)) throw new SessionExpiredError();
   return response;
 }
@@ -74,10 +86,17 @@ async function visit(url: string): Promise<Response> {
 export async function page(url: string): Promise<string> {
   const response = await visit(url);
   if (!response.ok) throw new MoodleError(`Moodle respondió con un error (HTTP ${response.status}).`);
-  const html = await response.text();
-  // La página de acceso también trae una sesskey, así que esta no basta para saber si hay sesión.
+  const html = await readable(response.text());
+  // Los visitantes también tienen una sesskey, así que esta no basta para saber si hay sesión.
   if (!html.includes('/login/logout.php')) throw new SessionExpiredError();
   return html;
+}
+
+/** La página que se ve al entrar. */
+async function home(baseUrl: string): Promise<string> {
+  // Sin sesión mandaría a iniciarla, quizá en otro sitio como Microsoft. Se pregunta antes para que la consulta no salga de Moodle.
+  if (NO_SESSION.has(await greet(baseUrl))) throw new SessionExpiredError();
+  return page(`${baseUrl}/my/`);
 }
 
 export function findSesskey(html: string): string | null {
@@ -88,22 +107,15 @@ export function findSesskey(html: string): string | null {
   );
 }
 
-const EXPIRED_CODES = new Set(['servicerequireslogin', 'requireloginerror', 'invalidsesskey', 'sessiontimedout', 'sessionerroruser']);
-
 /** Solo llega a los servicios que usan las propias páginas de Moodle: el calendario sí, el contenido de las materias no. */
 export async function withSession(baseUrl: string): Promise<Call> {
-  const sesskey = findSesskey(await page(`${baseUrl}/my/`));
+  const sesskey = findSesskey(await home(baseUrl));
   if (!sesskey) throw new MoodleError('No se encontró la clave de sesión en la página de Moodle.');
   return async (method, args = {}) => {
-    const payload = await json(await post(`${baseUrl}/lib/ajax/service.php?sesskey=${sesskey}&info=${method}`, {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([{ index: 0, methodname: method, args }]),
-    }));
-    const result = Array.isArray(payload) ? payload[0] : payload;
-    if (result && !result.error && result.data) return result.data;
-    const code = String(result?.exception?.errorcode ?? result?.errorcode ?? 'desconocido');
-    if (EXPIRED_CODES.has(code)) throw new SessionExpiredError();
-    throw new MoodleError(`Moodle no permitió la consulta (${code}).`);
+    const { data, code } = await ajax(baseUrl, sesskey, method, args);
+    if (data) return data;
+    if (NO_SESSION.has(code) || code === 'invalidsesskey') throw new SessionExpiredError();
+    throw new MoodleError(`Moodle no permitió la consulta (${code || 'desconocido'}).`);
   };
 }
 
@@ -148,11 +160,13 @@ export function findKey(html: string): string | null {
  */
 export async function requestAccess(baseUrl: string): Promise<Access | null> {
   // Sin sesión, launch.php deja una cookie que desviaría a la app el siguiente inicio de sesión: se comprueba antes.
-  await page(`${baseUrl}/my/`);
+  await home(baseUrl);
   // Con «confirmed» responde con una página en vez de abrir la app.
   const query = new URLSearchParams({ service: 'moodle_mobile_app', passport: crypto.randomUUID(), confirmed: '1' });
   const response = await visit(`${baseUrl}/admin/tool/mobile/launch.php?${query}`);
-  const token = response.ok ? findKey(await response.text()) : null;
+  // Un Moodle que no da claves contesta 404. Si el que falla es el servidor, quizá sí las dé.
+  if (response.status >= 500) throw new MoodleError(`Moodle respondió con un error (HTTP ${response.status}).`);
+  const token = response.ok ? findKey(await readable(response.text())) : null;
   if (!token) return null;
   const site = await withKey(baseUrl, token)('core_webservice_get_site_info');
   return { token, userId: site.userid };

@@ -9,26 +9,12 @@ const MAX_REQUESTS = 20;
 const OVERDUE_DAYS = 30;
 const DAY = 86_400_000;
 
-const EDIT_SUBMISSION = /editar entrega|editar env[ií]o|modificar entrega|edit submission/i;
-const NOT_SUBMITTED =
-  /not submitted|no (?:se ha )?(?:entregad|enviado)|sin entrega|borrador|draft|no attempt|ning[uú]n env[ií]o|todav[ií]a no se han realizado env[ií]os/i;
-const SUBMITTED = /submitted for grading|entregad[oa] para|enviad[oa] para|^submitted$|^entregad[oa]$|^enviad[oa]$/i;
+// Como lo escribe Moodle en español, en español de México y en inglés.
+const EDIT_SUBMISSION = /^(?:editar entrega|editar envío|edit submission)$/i;
+const SUBMITTED = /(?:estado de la entrega|submission status)\s*(?:enviado para calificar|submitted for grading)/i;
 
-export function submissionState(status: string): boolean | null {
-  if (NOT_SUBMITTED.test(status)) return false;
-  return SUBMITTED.test(status) ? true : null;
-}
-
-/** Estado de entrega que muestra la página de una tarea, o null si no se reconoce. */
-export function submittedFromPage(html: string): boolean | null {
-  const start = html.indexOf('submissionstatustable');
-  if (start < 0) return null;
-  for (const [, row = ''] of html.slice(start).matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-    const cells = [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((cell) => plain(cell[1]));
-    if (/submission status|estado de (?:la )?entrega/i.test(cells[0] ?? '')) return submissionState(cells.at(-1) ?? '');
-  }
-  return null;
-}
+/** Si la página de una tarea dice que ya se entregó. */
+export const isSubmitted = (html: string) => SUBMITTED.test(plain(html.slice(html.indexOf('submissionstatustable'))));
 
 interface Candidate extends Task {
   /** Moodle todavía deja hacer algo. */
@@ -64,7 +50,7 @@ export function taskFromEvent(event: any, baseUrl: string): Candidate | null {
 async function isDone({ module, url, courseId, dueAt, open, started }: Candidate, access: Access | null, call: Call, now: number): Promise<boolean> {
   const late = dueAt < now;
   if (late && !open) return true;
-  if (!access) return started && submittedFromPage(await page(url)) === true;
+  if (!access) return started && isSubmitted(await page(url));
   const id = Number(new URL(url).searchParams.get('id'));
   if (!courseId || !id) return false;
   if (started && (await readAssignment(call, courseId, id, now)).work?.state === 'submitted') return true;

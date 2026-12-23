@@ -1,5 +1,5 @@
-// Las normas de Chrome piden cifrar los datos que se guardan. La clave AES no se puede extraer: el navegador la usa sin
-// mostrarla, y al destruirla lo que quede en el disco es ilegible.
+// Las normas de Chrome piden cifrar los datos que se guardan. El navegador usa la clave AES sin mostrársela a la extensión.
+// No protege de quien copie los archivos del navegador, donde también está la clave.
 const CIPHER = 'AES-GCM';
 const IV_BYTES = 12;
 

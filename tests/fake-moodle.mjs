@@ -15,7 +15,11 @@ export async function startFakeMoodle(replace = {}) {
     /** La clave de acceso vigente, o null si este Moodle no da claves. Cambiarla anula la anterior. */
     key: 'a'.repeat(32),
     submitted: false,
+    /** Mientras lo esté recibe consultas y no las contesta. */
+    stuck: false,
     requests: 0,
+    /** Las claves que han llegado, sean de este Moodle o no. */
+    received: new Set(),
     /** Consultas por servicio. */
     calls: {},
     /** Lo que nunca debería pasar. */
@@ -39,6 +43,7 @@ export async function startFakeMoodle(replace = {}) {
   };
   const server = createServer(async (request, response) => {
     state.requests++;
+    if (state.stuck) return;
     const url = new URL(request.url, 'http://x');
     const send = (status, type, body) => response.writeHead(status, { 'Content-Type': type }).end(body);
     const json = (value) => send(200, 'application/json; charset=utf-8', JSON.stringify(value));
@@ -52,6 +57,7 @@ export async function startFakeMoodle(replace = {}) {
     // Con la clave de acceso: sin cookies.
     if (url.pathname.startsWith('/webservice/')) {
       const { wstoken, token, wsfunction, moodlewsrestformat, ...fields } = Object.fromEntries(new URLSearchParams(body));
+      state.received.add(wstoken ?? token);
       if (request.headers.cookie) state.mistakes.push('una consulta con clave llevó cookies');
       if (!state.key || (wstoken ?? token) !== state.key) return json({ exception: 'moodle_exception', errorcode: 'invalidtoken', message: 'Ficha no válida' });
       if (url.pathname.startsWith('/webservice/pluginfile.php/')) {
@@ -72,6 +78,7 @@ export async function startFakeMoodle(replace = {}) {
       return response.writeHead(303, { Location: '/my/', 'Set-Cookie': 'MoodleSession=ok; Path=/; HttpOnly; SameSite=Lax' }).end();
     }
     if (url.pathname === '/login/index.php') return html(`<script>var M = {}; M.cfg = {"sesskey":"${SESSKEY}"};</script><form></form>`);
+    if (!signedIn && url.pathname === '/lib/ajax/service.php') return json([{ error: true, exception: { errorcode: 'servicerequireslogin' } }]);
     if (!signedIn) {
       // Moodle recuerda este intento y desvía a la app del teléfono el siguiente inicio de sesión.
       if (url.pathname === '/admin/tool/mobile/launch.php') state.mistakes.push('se pidió la clave sin sesión');
