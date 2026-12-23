@@ -143,7 +143,7 @@ Pulsa «Save draft».
 
 ## 6. Test instructions
 
-Quien revisa no tiene cuenta en la ULEAM, así que se le ofrece la [demostración pública de Moodle](https://school.moodledemo.net) y un [recorrido en video](tienda/recorrido.mp4) con datos inventados. **Nunca pongas aquí tu cuenta.**
+Quien revisa no tiene cuenta en la ULEAM, así que se le ofrece la [demostración pública de Moodle](https://school.moodledemo.net) y un [recorrido en video](https://johandryviles.github.io/foquito/tienda/recorrido.mp4) con datos inventados. **Nunca pongas aquí tu cuenta.**
 
 - Username: `student`
 - Password: `moodle26`. Compruébala el día que envíes la extensión: sale en la [página de acceso](https://school.moodledemo.net/login/index.php) de la demostración y la cambian cada cierto tiempo.
@@ -154,7 +154,7 @@ No ULEAM account needed: use Moodle's public demo.
 1. In the settings (they open on install) type https://school.moodledemo.net, click "Aceptar y conectar" and allow the site.
 2. Click "Entra a Moodle", press "Log in" there, use the account above (also shown there) and return to the settings.
 3. Open Foquito from the toolbar to see the list.
-The demo gives no app access. Courses and grades are in this video: https://github.com/JohandryViles/foquito/blob/main/docs/tienda/recorrido.mp4
+The demo gives no app access. Courses and grades are in this video: https://johandryviles.github.io/foquito/tienda/recorrido.mp4
 ```
 
 Pulsa «Save changes».
@@ -170,6 +170,6 @@ Pulsa «Save changes».
 
 1. Sube el número de `version` en `package.json` y corre `npm run zip`: crea `.output/foquito-<versión>-chrome.zip`.
 2. En «Package» pulsa «Upload new package», elige el ZIP nuevo y pulsa «Submit for review».
-3. En GitHub, crea una publicación con ese mismo ZIP: `gh release create v<versión> .output/foquito-<versión>-chrome.zip`.
+3. En GitHub, crea una publicación con ese mismo ZIP: `gh release create v<versión> .output/foquito-<versión>-chrome.zip`. Si el README todavía enlaza el ZIP, cambia ahí el número.
 
-Las imágenes se rehacen con `npx wxt build --mode e2e && node scripts/store-images.mjs`, y el video con `node scripts/store-video.mjs`, que necesita ffmpeg. Usan datos inventados.
+GitHub no reproduce videos en sus páginas de archivos: el enlace del recorrido es de GitHub Pages, que publica esta carpeta. Las imágenes se rehacen con `npx wxt build --mode e2e && node scripts/store-images.mjs`, y el video con `node scripts/store-video.mjs`, que necesita ffmpeg. Usan datos inventados.

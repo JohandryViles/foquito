@@ -45,7 +45,7 @@ Está hecha con [WXT](https://wxt.dev), React y TypeScript. Con [Node.js](https:
 | `lib/` | Lectura de Moodle, recordatorios, cifrado y formato |
 | `tests/` | Pruebas, con un Moodle simulado |
 | `scripts/` | Generan los íconos, las imágenes y el video de la tienda |
-| `docs/` | [Guía para publicarla](docs/TIENDA.md), imágenes y [recorrido en video](docs/tienda/recorrido.mp4) |
+| `docs/` | [Guía para publicarla](docs/TIENDA.md), imágenes y [recorrido en video](https://johandryviles.github.io/foquito/tienda/recorrido.mp4) |
 
 | Comando | Qué hace |
 |---|---|
