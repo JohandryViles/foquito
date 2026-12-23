@@ -69,4 +69,4 @@ El uso que Foquito hace de los datos cumple la Política de Datos del Usuario de
 
 Los cambios se publican en esta página con su fecha. Si algún día la extensión usara los datos de otra forma, lo diría y volvería a pedir tu consentimiento.
 
-Para dudas o problemas, abre un aviso en [github.com/JohandryViles/foquito/issues](https://github.com/JohandryViles/foquito/issues). Es público: no escribas ahí datos personales. Si no tienes cuenta de GitHub o prefieres escribir en privado, usa el correo de contacto que aparece en la ficha de Chrome Web Store.
+Para dudas o problemas, abre un aviso en [github.com/JohandryViles/foquito/issues](https://github.com/JohandryViles/foquito/issues). Es público: no escribas ahí datos personales. Si no tienes cuenta de GitHub o prefieres escribir en privado, usa el correo de contacto que aparece en la [ficha de Chrome Web Store](https://chromewebstore.google.com/detail/foquito/jdclknoeogfmioilkgjojaapjafkmfci).

@@ -1,5 +1,7 @@
 # Publicar Foquito en Chrome Web Store
 
+**Ya está publicada:** [Foquito en Chrome Web Store](https://chromewebstore.google.com/detail/foquito/jdclknoeogfmioilkgjojaapjafkmfci). Lo que sigue es lo que se puso en cada parte de la ficha, para revisarla o cambiarla. Para subir una versión nueva, ve a [Actualizarla](#actualizarla).
+
 Guía en el orden del [panel de desarrollador](https://chrome.google.com/webstore/devconsole), con los textos listos para copiar. Los nombres van en inglés, como salen en la documentación, porque la traducción del panel cambia.
 
 Si cambia lo que hace la extensión, se cambian también aquí y en la [política de privacidad](../PRIVACIDAD.md): la tienda exige que coincidan.
@@ -170,6 +172,6 @@ Pulsa «Save changes».
 
 1. Sube el número de `version` en `package.json` y corre `npm run zip`: crea `.output/foquito-<versión>-chrome.zip`.
 2. En «Package» pulsa «Upload new package», elige el ZIP nuevo y pulsa «Submit for review».
-3. En GitHub, crea una publicación con ese mismo ZIP: `gh release create v<versión> .output/foquito-<versión>-chrome.zip`. Si el README todavía enlaza el ZIP, cambia ahí el número.
+3. En GitHub, crea una publicación con ese mismo ZIP: `gh release create v<versión> .output/foquito-<versión>-chrome.zip`. En sus notas, manda a instalarla desde la [tienda](https://chromewebstore.google.com/detail/foquito/jdclknoeogfmioilkgjojaapjafkmfci).
 
 GitHub no reproduce videos en sus páginas de archivos: el enlace del recorrido es de GitHub Pages, que publica esta carpeta. Las imágenes se rehacen con `npx wxt build --mode e2e && node scripts/store-images.mjs`, y el video con `node scripts/store-video.mjs`, que necesita ffmpeg. Usan datos inventados.
